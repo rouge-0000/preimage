@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>画像資料整理アプリ — モック v0.4（シンプル化と構成保存）</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:#f3f2ee;color:#1d1d1a}
+header{display:flex;align-items:center;gap:14px;padding:11px 18px;background:#fff;border-bottom:1px solid #e2e0d8;flex-wrap:wrap}
+header h1{font-size:15px;margin:0}header .sub{font-size:12px;color:#7a776c}
+header input{margin-left:auto;font:inherit;font-size:13px;border:1px solid #d8d5ca;border-radius:99px;padding:7px 14px;width:260px;background:#fbfaf7}
+button{font:inherit;font-size:13px;border:1px solid #1d1d1a;background:#1d1d1a;color:#fff;border-radius:99px;padding:7px 14px;cursor:pointer}
+button.ghost{background:#fff;color:#1d1d1a}
+.layout{display:grid;grid-template-columns:19% 25% 56%;min-height:calc(100vh - 51px)}
+.col{padding:14px 12px;overflow:auto;max-height:calc(100vh - 51px)}
+.col+.col{border-left:1px solid #e2e0d8}
+.col h2{font-size:11px;letter-spacing:.12em;color:#8a867a;margin:2px 4px 10px}
+#tagsCol{background:#faf9f5}#idsCol{background:#fbfaf7}
+.tag{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;font-size:13.5px;cursor:pointer;user-select:none}
+.tag:hover{background:#efede4}.tag.on{background:#e9e6da;font-weight:700}
+.tag .dot{width:10px;height:10px;border-radius:50%;flex:none}
+.tag .n{margin-left:auto;font-size:11px;color:#8a867a;background:#fff;border:1px solid #e2e0d8;border-radius:99px;padding:0 7px}
+.tag.temp{border:1.5px dashed #b0ab9c;background:#fffdf4}
+.tag.drop,.row.drop,.card.drop{outline:2.5px solid #1d1d1a;outline-offset:-2px}
+.tag .note{font-size:10.5px;color:#a39e8d;font-weight:400}
+.idrow{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:10px;cursor:grab;user-select:none}
+.idrow:hover{background:#efede4}.idrow.sel{background:#e9e6da}
+.idrow .thumb{width:34px;height:34px;border-radius:9px;flex:none;box-shadow:inset 0 0 0 2px rgba(255,255,255,.5)}
+.idrow .t{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.idrow .m{font-size:11px;color:#8a867a;font-family:ui-monospace,monospace;white-space:nowrap}
+.idrow .tempdot{width:8px;height:8px;border-radius:50%;background:#d9a441;flex:none}
+#cardsCol{background:#efede5}
+.cards{columns:2;column-gap:14px}
+.card{break-inside:avoid;margin-bottom:14px;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 1px 5px rgba(0,0,0,.09);cursor:grab;position:relative}
+.card.sel{outline:3px solid #1d1d1a}
+.card .img{height:190px}
+.card .body{padding:9px 12px}
+.card .title{font-size:13.5px;font-weight:700;margin:0 0 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .overlay{position:absolute;inset:0;background:linear-gradient(transparent 30%,rgba(20,20,18,.88));color:#fff;
+ opacity:0;transition:opacity .18s;padding:14px;display:flex;flex-direction:column;justify-content:flex-end;pointer-events:none}
+.card:hover .overlay{opacity:1}
+.card .desc{font-size:12.5px;line-height:1.65;margin:0 0 7px}
+.card .meta{font-size:11px;color:#d8d5ca;font-family:ui-monospace,monospace;line-height:1.7;word-break:break-all}
+.compbar{display:flex;align-items:center;gap:9px;margin-bottom:14px;flex-wrap:wrap}
+.compbar .name{font-size:14px;font-weight:700}
+.comp{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;font-size:13.5px;cursor:pointer;user-select:none}
+.comp:hover{background:#efede4}.comp.on{background:#e9e6da;font-weight:700}
+.comp .n{margin-left:auto;font-size:11px;color:#8a867a;background:#fff;border:1px solid #e2e0d8;border-radius:99px;padding:0 7px}
+.chip{display:inline-block;border:1.5px solid;border-radius:99px;padding:2px 9px;font-size:11px;margin:0 4px 5px 0;background:#fff}
+.chip.temp{border-style:dashed;color:#8a6d2f;border-color:#d9a441}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);background:#1d1d1a;color:#fff;font-size:13px;
+ padding:10px 18px;border-radius:99px;opacity:0;transition:.25s;pointer-events:none;z-index:9}
+#toast.show{opacity:1;transform:translateX(-50%)}
+.hint{font-size:11.5px;color:#8a867a;line-height:1.7;margin:10px 4px}
+@media(max-width:900px){.layout{grid-template-columns:30% 70%}#cardsCol{display:none}}
+</style></head><body>
+<header>
+ <h1>画像資料整理アプリ <span class="sub">モック v0.4 — 説明はホバー、構成はテキストで保存</span></h1>
+ <input id="search" placeholder="タグ・タイトル・IDで解決…">
+ <button id="capture">＋ 保存する</button>
+ <button id="reset" class="ghost">リセット</button>
+</header>
+<div class="layout">
+ <section class="col" id="tagsCol"><h2>タグ（名前）</h2><div id="tags"></div>
+  <h2 style="margin-top:22px">構成（作品ごと）</h2><div id="comps"></div>
+  <p class="hint">構成はIDの並びだけをテキストで保存します。画像の実体はジャンル×タイムラインの場所から動きません。</p>
+ </section>
+ <section class="col" id="idsCol"><h2>ファイルID（住所）</h2><div id="ids"></div>
+  <p class="hint">Shift／⌘クリックで複数選択。まとめて左のタグへドラッグできます。黄色い点は日付タグが残っている印です。</p>
+ </section>
+ <section class="col" id="cardsCol">
+  <div class="compbar"><span class="name" id="compName">すべての資料</span>
+   <button id="saveComp" class="ghost">この構成を保存</button>
+   <button id="exportComp" class="ghost">テキストで書き出す</button></div>
+  <div class="cards" id="cards"></div></section>
+</div>
+<div id="toast"></div>
+<script>
+const TEMP="2026-12-21";
+let tags,items,comps,filter=null,compFilter=null,selected=new Set(),query="";
+const $=id=>document.getElementById(id);
+const KINDS=[["夕景のポーズ","#c96f4a,#e8b48c"],["駅舎の外観","#5b7a99,#b9c9d6"],["衣装の質感","#8a6bb8,#d3c2ec"],["森の光","#5f9271,#cfe3c0"],["小物の配置","#b89b4e,#ead9a8"],["表情の資料","#c25e7e,#f0c3d2"],["車両の側面","#4e7d8a,#bcd9de"],["寒色の配色","#5b8dd9,#c9dcf2"]];
+function init(){
+ tags=[
+  {id:TEMP,name:TEMP,color:"#d9a441",temp:true},
+  {id:"pose",name:"ポーズがいい",color:"#c96f4a"},
+  {id:"color",name:"配色が好き",color:"#5b8dd9"},
+  {id:"comp",name:"構図の参考",color:"#6aa84f"},
+  {id:"texture",name:"質感・素材",color:"#a86bb8"},
+  {id:"case",name:"今の案件",color:"#c25e7e"},
+ ];
+ items=Array.from({length:18},(_,i)=>{
+  const k=KINDS[i%KINDS.length];
+  const preset=i<6?[tags[1+(i%4)].id]:[];
+  if(i===0)preset.push("color");
+  return{id:"img_"+String(1000+i*37),title:k[0],grad:k[1],genre:["人物","建築","衣装","風景","小物","人物","乗り物","配色"][i%8],
+   desc:"惹かれた理由はまだ言葉になっていない。保存した文脈だけが残っている。",
+   url:"https://example.com/ref/"+(1000+i*37),
+   date:"2026-12-"+(21-Math.floor(i/7)),
+   tags:new Set(i<6?preset:[TEMP])};
+ });
+ comps=[{name:"今の案件ボード",ids:items.slice(0,6).map(x=>x.id)}];
+ filter=TEMP;compFilter=null;selected.clear();query="";$("search").value="";render();
+}
+function visible(){
+ return items.filter(x=>{
+  if(compFilter&&!compFilter.ids.includes(x.id))return false;
+  if(filter&&!x.tags.has(filter))return false;
+  if(query){const q=query.toLowerCase();
+   const tagNames=[...x.tags].join(" ");
+   if(!(x.title+x.id+tagNames).toLowerCase().includes(q))return false;}
+  return true;
+ });
+}
+function render(){
+ $("tags").innerHTML=tags.map(t=>{
+  const n=items.filter(x=>x.tags.has(t.id)).length;
+  return `<div class="tag ${t.temp?"temp":""} ${filter===t.id?"on":""}" draggable="true" data-tag="${t.id}">
+   <span class="dot" style="background:${t.color}"></span><span>${t.name}${t.temp?'<br><span class="note">最初の移動で消える</span>':""}</span><span class="n">${n}</span></div>`;
+ }).join("");
+ document.querySelectorAll("[data-tag]").forEach(el=>{
+  el.onclick=()=>{compFilter=null;filter=filter===el.dataset.tag?null:el.dataset.tag;render()};
+  el.ondragstart=e=>e.dataTransfer.setData("text/tag",el.dataset.tag);
+  el.ondragover=e=>{e.preventDefault();el.classList.add("drop")};
+  el.ondragleave=()=>el.classList.remove("drop");
+  el.ondrop=e=>{e.preventDefault();el.classList.remove("drop");
+   const ids=e.dataTransfer.getData("text/ids");
+   if(ids)assign(ids.split(","),el.dataset.tag)};
+ });
+ $("comps").innerHTML=comps.map((c,i)=>`<div class="comp ${compFilter===c?"on":""}" data-comp="${i}"><span>${c.name}</span><span class="n">${c.ids.length}</span></div>`).join("");
+ document.querySelectorAll("[data-comp]").forEach(el=>{
+  el.onclick=()=>{const c=comps[+el.dataset.comp];
+   compFilter=compFilter===c?null:c;filter=null;render()};
+ });
+ $("compName").textContent=compFilter?compFilter.name:(filter?tags.find(t=>t.id===filter)?.name:"すべての資料");
+ const vis=visible();
+ $("ids").innerHTML=vis.map(x=>`<div class="idrow ${selected.has(x.id)?"sel":""}" draggable="true" data-id="${x.id}">
+   <span class="thumb" style="background:linear-gradient(150deg,${x.grad})"></span>
+   <span style="min-width:0"><span class="t">${x.title}</span><br><span class="m">${x.id} · ${x.date}</span></span>
+   ${x.tags.has(TEMP)?'<span class="tempdot" title="日付タグが残っている"></span>':""}</div>`).join("")
+  ||'<p class="hint">該当なし。日付タグが空なら、保存はきれいに終わっています。</p>';
+ document.querySelectorAll("[data-id]").forEach(el=>{
+  el.onclick=e=>{
+   const id=el.dataset.id;
+   if(e.shiftKey||e.metaKey||e.ctrlKey){selected.has(id)?selected.delete(id):selected.add(id)}
+   else selected=new Set([id]);
+   render();
+   document.querySelector(`[data-card="${id}"]`)?.scrollIntoView({behavior:"smooth",block:"center"});
+  };
+  el.ondragstart=e=>{
+   const ids=selected.has(el.dataset.id)?[...selected]:[el.dataset.id];
+   e.dataTransfer.setData("text/ids",ids.join(","));
+  };
+  el.ondragover=e=>{e.preventDefault();el.classList.add("drop")};
+  el.ondragleave=()=>el.classList.remove("drop");
+  el.ondrop=e=>{e.preventDefault();el.classList.remove("drop");
+   const t=e.dataTransfer.getData("text/tag");
+   if(t)assign([el.dataset.id],t)};
+ });
+ $("cards").innerHTML=vis.map(x=>`<article class="card ${selected.has(x.id)?"sel":""}" draggable="true" data-card="${x.id}">
+   <div class="img" style="background:linear-gradient(150deg,${x.grad})"></div>
+   <div class="overlay"><p class="desc">${x.desc}</p>
+   <div class="meta">${x.genre} / ${x.date.slice(0,7)} / ${x.id}.png<br>${x.date}<br>${x.url}</div></div>
+   <div class="body"><p class="title">${x.title}</p>
+   <div>${[...x.tags].map(tid=>{const t=tags.find(t=>t.id===tid);
+     return `<span class="chip ${t?.temp?"temp":""}" style="border-color:${t?.color};color:${t?.color}">${t?.name||tid}</span>`}).join("")}</div>
+   </div></article>`).join("");
+ document.querySelectorAll("[data-card]").forEach(el=>{
+  el.onclick=()=>{selected=new Set([el.dataset.card]);render()};
+  el.ondragstart=e=>{
+   const ids=selected.has(el.dataset.card)?[...selected]:[el.dataset.card];
+   e.dataTransfer.setData("text/ids",ids.join(","));
+  };
+  el.ondragover=e=>{e.preventDefault();el.classList.add("drop")};
+  el.ondragleave=()=>el.classList.remove("drop");
+  el.ondrop=e=>{e.preventDefault();el.classList.remove("drop");
+   const t=e.dataTransfer.getData("text/tag");
+   if(t)assign([el.dataset.card],t)};
+ });
+}
+function assign(ids,tagId){
+ if(tagId===TEMP)return;
+ let moved=0;
+ for(const id of ids){
+  const x=items.find(y=>y.id===id);if(!x)continue;
+  const first=x.tags.has(TEMP);
+  x.tags.add(tagId);
+  if(first){x.tags.delete(TEMP);moved++}
+ }
+ const t=tags.find(t=>t.id===tagId);
+ toast(moved?`${ids.length}件を「${t.name}」へ。日付タグは消えました`:`${ids.length}件に「${t.name}」を追加しました`);
+ selected.clear();render();
+}
+let toastTimer;
+function toast(msg){
+ const el=$("toast");el.textContent=msg;el.classList.add("show");
+ clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2600);
+}
+$("search").oninput=e=>{query=e.target.value.trim();render()};
+$("capture").onclick=()=>{
+ const i=items.length,k=KINDS[i%KINDS.length];
+ items.unshift({id:"img_"+String(1000+i*37+11),title:k[0],grad:k[1],genre:"未分類",
+  desc:"いま保存したばかり。理由は後で、移動のときに決める。",
+  url:"https://example.com/ref/new"+i,date:TEMP,tags:new Set([TEMP])});
+ filter=TEMP;render();toast("日付タグ付きで保存しました。移動すれば消えます");
+};
+$("saveComp").onclick=()=>{
+ const name=prompt("構成の名前は？\n例: 作品Aの資料ボード");
+ if(!name)return;
+ const ids=selected.size?[...selected]:visible().map(x=>x.id);
+ comps.push({name,ids});compFilter=comps[comps.length-1];filter=null;
+ render();toast(`構成「${name}」を保存しました（${ids.length}件、IDの並びだけ）`);
+};
+$("exportComp").onclick=()=>{
+ const list=compFilter?compFilter.ids.map(id=>items.find(x=>x.id===id)).filter(Boolean):visible();
+ const name=compFilter?compFilter.name:"すべての資料";
+ const text="# "+name+"\n\n保存日: "+TEMP+"\n件数: "+list.length+"\n\n"+
+  list.map((x,i)=>`${i+1}. ${x.id} | ${x.title} | ${x.genre}/${x.date.slice(0,7)}/${x.id}.png | ${[...x.tags].join(", ")} | ${x.url}`).join("\n")+"\n";
+ const a=document.createElement("a");
+ a.href=URL.createObjectURL(new Blob([text],{type:"text/markdown"}));
+ a.download=name+".md";a.click();URL.revokeObjectURL(a.href);
+ toast("構成をテキストで書き出しました");
+};
+$("reset").onclick=init;
+init();
+</script></body></html>
